@@ -1,0 +1,21 @@
+# Runs all tests after every push and for every pull request. They use only made-up recordings.
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The same versions as in config/environment/mito4d_env_freeze.txt
+      - run: >
+          pip install numpy==2.0.2 scipy==1.18.1 scikit-image==0.26.0 tifffile==2026.4.11 opencv-python-headless==5.1.0.95
+          pandas==3.1.1 numba==0.68.1 scikit-fmm==2025.6.23 imagecodecs==2026.3.6 pillow==13.0.0 pyyaml==6.0.4 matplotlib h5py
+      - run: python -m unittest discover -s tests
+        env:
+          OMP_NUM_THREADS: "1"

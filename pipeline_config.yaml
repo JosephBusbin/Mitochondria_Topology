@@ -1,0 +1,88 @@
+# Storage is configured by environment variables, NOT edited here. Defaults live in
+# scripts/mito_env.bash (all derive from MITO_DATA_ROOT). To use shared lab storage:
+#   export MITO_DATA_ROOT=/sciclone/data10/<lab_group>/mito_pipeline
+paths:
+  models_dir: "${MITO_MODELS_DIR}"
+  ilastik_bin: "${MITO_ILASTIK_BIN}"    # ilastik 1.4.2 installed by scripts/setup_hpc_env.bash
+
+# Every script has its settings at its top. To use another value for one run only, put it here:
+#   overrides:
+#     stage4_segment:                  # script name
+#       FOREGROUND_PROBABILITY: 0.6    # setting name, as at the top of that script
+overrides:
+
+# ------------------------------------------------------------------------------------------------
+# Full-archive orchestration (scripts/submit_run.bash + scripts/plan_run.py).
+# Read by plan_run.py with a small standard-library parser: keep this block to nested
+# "key: value" mappings, scalars and inline [lists] (no anchors, no multi-line strings).
+# Playbook: docs/manuals/full_run_playbook.md
+# ------------------------------------------------------------------------------------------------
+hpc_run:
+  primary_partition: "batch"
+  large_partition: "hima"         # L-class movies (big memory) go to hima CPU nodes ...
+  large_exclude_gpu_nodes: true   # ... never to the GPU nodes (found live: nodes with a 'gpu' feature/GRES)
+  large_gpu_nodes_fallback: [hi04, hi05, hi07]  # used only when sinfo cannot be queried
+  footprint_fraction: 0.20        # never hold more than 20% of a partition's cores at once
+  partition_cores_fallback:       # used only when sinfo cannot be queried (bora batch 45 x 20 cores)
+    batch: 900
+    hima: 128                     # 4 CPU nodes x 32 cores (GPU nodes excluded)
+  scan_throttle: 20               # concurrent scan tasks (showinf reads .sld over NFS)
+  extract_throttle: 20            # concurrent extraction tasks (bfconvert, I/O-bound)
+  max_array_size: 1000            # bora MaxArraySize is 1001 -> lists are chunked at <= 1000 tasks
+  log_root: ""                    # "" = /sciclone/scr30/$USER/mito_logs
+  job_name_prefix: "mito"
+
+  collector:                      # which recordings count is set at the top of scripts/collect_recordings.py
+    extract_labels: [MITO]        # mito_label values to extract; files with no label (filter off) always pass
+    files_per_scan_shard: 5       # ~1-3 min of showinf per file -> <= ~15 min per scan task
+
+  scan:
+    cpus: 1
+    mem_gb: 4
+    time: "00:30:00"
+  merge:
+    cpus: 1
+    mem_gb: 2
+    time: "00:15:00"
+  extract:
+    cpus: 2                       # bfconvert JVM
+    mem_gb: 8                     # was 6 until run 3. Peak RSS always equals the request (6.29 of 6 GB, 8.0 of 8 GB on
+                                  # 2026-12-09): it is file cache, not need. 8 GB is a cheap margin, not a fix.
+    sec_per_gb: 115               # measured ~9 MB/s per bfconvert stream
+    sec_base: 300                 # JVM start + showinf re-inspection of the file
+    time_unknown: "04:00:00"      # request when the inventory is not merged yet (chained submission)
+  aggregate:
+    cpus: 1
+    mem_gb: 4
+    time: "00:30:00"
+
+  size_classes:                   # by estimated_uncompressed_gb of the movie (inventory)
+    names: [S, M, L]
+    edges_gb: [2.0, 8.0]          # S < 2 GB <= M < 8 GB <= L
+    large_class: "L"              # this class runs on large_partition
+
+  model:                          # seeded from 2026-11-24 measurements; refit from the canary (sacct)
+    stage3_mem_gb_per_gb: 2.75    # peak RSS = 2.5-3x the uncompressed movie ...
+    stage3_mem_gb_base: 0.5       # ... + ~0.5 GB (1.15 GB -> 3.0 GB; 1.38 GB -> 3.5 GB)
+    stage3_sec_per_gb: 65         # Stage 3 = 80-90 s for 1.2-1.4 GB raw, linear in size
+    stage3_cpus: 1                # Stages 3 and 5 are single-threaded (job 703660: CPU time = wall time)
+    stage45_cpus: 4               # ilastik threads + parallel watershed frames
+    stage45_mem_gb_per_gb: 2.0    # same per-movie arrays as Stage 3 (mito_norm, probabilities, labels)
+    stage45_mem_gb_base: 8.0      # + ilastik/LazyFlow overhead (run 2: S 39 GB, M 63 GB asked; peaks about 25, 50 GB)
+    stage45_mem_per_worker_frame: 4.0  # memory per parallel watershed worker, in frames of one channel
+    ilastik_sec_per_channel_gb: 290    # ~3 min for 10 frames (0.62 GB mito channel) ...
+    ilastik_thread_saturation: 4       # ... speed-up assumed linear up to 4 threads, flat beyond
+    watershed_sec_per_channel_gb: 74   # 7-10 s for a frame of 0.115 GB
+    stage5_sec: 60                # Stage 5 ~1 min
+    default_size_t: 10            # used when the inventory has no SizeT for a movie
+    default_size_c: 2
+    time_factor: 8.0              # time request = 8x predicted (2.0 x the first canary refit of 4) ...
+    min_time_min: 10              # ... at least 10 min
+    mem_factor: 2.625             # memory request = 2.625x predicted (1.5 x the first canary refit of 1.75) ...
+    min_mem_gb: 2                 # ... at least 2 GB
+    refit_min_scale: 0.5          # canary refit may shrink the model at most 2x ...
+    refit_max_scale: 4.0          # ... and grow it at most 4x
+
+  canary_size: 10                 # ~10 movies spanning the size classes
+  retry_factor: 1.5               # retry: memory and time x 1.5 per attempt
+  max_retries: 2

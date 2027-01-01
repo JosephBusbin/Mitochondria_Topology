@@ -1,0 +1,57 @@
+# --- Data and results: never in git (private research data, and too large) ---
+data/
+scratch/
+*.sld
+*.tif
+*.tiff
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.zarr/
+*.ilp
+*.mp4
+*.avi
+
+# Pictures, except those of the README
+*.png
+*.jpg
+*.jpeg
+*.gif
+!docs/images/pipeline_graphic.png
+!docs/images/example_tracking.gif
+!docs/images/tda_landscape.png
+!docs/images/baseline_and_tda.png
+
+# --- Logs ---
+*.log
+*.out
+*.err
+# Written by the SlideBook library under this fixed name
+*Java_SBReadFileJNI_openFile.txt
+
+# --- Secrets ---
+.env
+*.pem
+*.key
+
+# --- Python, editors, operating systems ---
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- AI agents: local settings, rules and working notes ---
+.claude/
+.superpowers/
+AGENTS.md
+docs/superpowers/
+
+# --- Kept out of the repository on purpose: tooling for the pipeline figure ---
+scripts/pipeline_graphic_data.py
+scripts/make_pipeline_graphic.py
+scripts/test_pipeline_graphic.py
