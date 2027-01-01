@@ -88,6 +88,9 @@ class TestWholeRun(unittest.TestCase):
             csv.writer(f).writerows([COLUMNS, *rows])
         (merged / "movie_list.txt").write_text("".join(f"y/m{n}.ome.tif\n" for n in range(6)))       # m5 was never extracted
         (self.folder / "models/bestman_mito_2d_v4.ilp").write_bytes(b"\x89HDF\r\n\x1a\n")
+        config = (REPO / "pipeline_config.yaml").read_text()
+        self.assertIn('log_root: ""', config)
+        (self.folder / "c.yaml").write_text(config.replace('log_root: ""', f'log_root: "{self.folder}/logs"'))     # the default is a folder of the cluster
         for name, text in {"sinfo": 'case "$*" in *batch*) for i in 1 2 3; do echo "bo$i|20|${NODE_MB:-256000}|x|(null)"; done;; *) echo "hi1|32|${NODE_MB:-256000}|x|(null)"; echo "hi2|32|900000|gpu|gpu:1";; esac',
                            "squeue": 'cat "$FAKE/queue" 2>/dev/null || true', "sacct": 'if [ -f "$FAKE/sacct_down" ]; then exit 1; fi; cat "$FAKE/sacct" 2>/dev/null || true',
                            "sbatch": 'N=$(( $(cat "$FAKE/n" 2>/dev/null || echo 100) + 1 )); echo $N > "$FAKE/n"; echo $N >> "$FAKE/queue"; echo $N'}.items():
@@ -97,7 +100,7 @@ class TestWholeRun(unittest.TestCase):
     def submit(self, *words, ok=True):
         env = {**os.environ, "PATH": f"{self.folder}/bin:{os.environ['PATH']}", "FAKE": str(self.folder), "MITO_SCRATCH_ROOT": f"{self.folder}/scratch/work",
                "MITO_RAW_ROOT": f"{self.folder}/raw", "MITO_MODELS_DIR": f"{self.folder}/models"}
-        done = subprocess.run(["bash", SCRIPTS / "submit_run.bash", *words, "--run-id", "t", "--no-module"], env=env, capture_output=True, text=True)
+        done = subprocess.run(["bash", SCRIPTS / "submit_run.bash", *words, "--run-id", "t", "--no-module", "--config", self.folder / "c.yaml"], env=env, capture_output=True, text=True)
         self.assertEqual(done.returncode == 0, ok, done.stdout + done.stderr)
         return done.stdout + done.stderr
 
